@@ -5,13 +5,23 @@
 import sys
 import os
 import argparse
-import time
+import subprocess
 import configparser
 from socket import gethostname
-from distutils.util import strtobool
 
 # Global Configuration File
 CONF_FILE = "/etc/classification-banner/banner.conf"
+
+
+def str_to_bool(val):
+    """Converts a string to a boolean value.
+    """
+    val = val.lower()
+    if val in ('y', 'yes', 't', 'true', 'on', '1'):
+        return True
+    if val in ('n', 'no', 'f', 'false', 'off', '0'):
+        return False
+    raise ValueError(f"invalid truth value {val!r}")
 
 
 # Check if DISPLAY variable is set
@@ -24,7 +34,7 @@ except KeyError:
 try:
     import gi
     gi.require_version('Gtk', '3.0')
-    from gi.repository import Gtk, Gdk
+    from gi.repository import Gtk, Gdk, GLib
 except ImportError as e:
     raise e
 
@@ -90,23 +100,23 @@ def configure():
             "--size", default=defaults["size"], help="Font size")
     parser.add_argument("--weight", default=defaults["weight"],
                         help="Set the Font weight")
-    parser.add_argument("--disable-esc", default=strtobool(defaults["esc"]),
+    parser.add_argument("--disable-esc", default=str_to_bool(defaults["esc"]),
                         dest="esc", action="store_false",
                         help="Disable the 'ESC to hide' message")
-    parser.add_argument("--hide-top", default=strtobool(defaults["show_top"]),
+    parser.add_argument("--hide-top", default=str_to_bool(defaults["show_top"]),
                         dest="show_top", action="store_false",
                         help="Disable the top banner")
-    parser.add_argument("--hide-bottom", default=strtobool(defaults["show_bottom"]),
+    parser.add_argument("--hide-bottom", default=str_to_bool(defaults["show_bottom"]),
                         dest="show_bottom", action="store_false",
                         help="Disable the bottom banner")
-    parser.add_argument("--system-info", default=strtobool(defaults["sys_info"]),
+    parser.add_argument("--system-info", default=str_to_bool(defaults["sys_info"]),
                         dest="sys_info", action="store_true",
                         help="Show user and hostname in the top banner")
-    parser.add_argument("--enable-spanning", default=strtobool(defaults["spanning"]),
+    parser.add_argument("--enable-spanning", default=str_to_bool(defaults["spanning"]),
                         dest="spanning", action="store_true",
                         help="Enable banner(s) to span across screens as a single banner")
 
-    args = parser.parse_args()
+    args = parser.parse_args(sys.argv[1:])
 
     return args
 
@@ -115,7 +125,7 @@ def configure():
 class ClassificationBanner:
     """Class to create and refresh the actual banner."""
 
-    def __init__(self, message="UNCLASSIFIED", fgcolor="#FFFFFF",
+    def __init__(self, *, message="UNCLASSIFIED", fgcolor="#FFFFFF",
                  bgcolor="#007A33", font="liberation-sans", size="small",
                  weight="bold", x=0, y=0, esc=True, opacity=0.75,
                  sys_info=False):
@@ -135,10 +145,10 @@ class ClassificationBanner:
         self.hres = x
         self.vres = y
         # pylint: disable=consider-using-f-string
-        self.css = """window label {
-          background-color: %s;
-}
-""" % bgcolor
+        self.css = f"""window label {{
+          background-color: {bgcolor};
+}}
+"""
 
         # Dynamic Resolution Scaling
         self.monitor = Gdk.Screen()
@@ -148,6 +158,7 @@ class ClassificationBanner:
         try:
             self.monitor.connect("monitors-changed", self.resize)
         except AttributeError:
+            # Older versions of pygtk do not have this method, ignore.
             pass
 
         # Create Main Window
@@ -167,10 +178,10 @@ class ClassificationBanner:
         self.window.set_default_size(int(self.hres), 5)
 
         # Create Main Horizontal Box to Populate
-        self.hbox = Gtk.HBox()
+        self.hbox = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
 
         # Create the Center Vertical Box
-        self.vbox_center = Gtk.VBox()
+        self.vbox_center = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         # pylint: disable=consider-using-f-string
         self.center_label = Gtk.Label(
             "<span font_family='%s' weight='%s' foreground='%s' size='%s'>%s</span>" %
@@ -180,7 +191,7 @@ class ClassificationBanner:
         self.vbox_center.pack_start(self.center_label, True, True, 0)
 
         # Create the Right-Justified Vertical Box to Populate for hostname
-        self.vbox_right = Gtk.VBox()
+        self.vbox_right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         # pylint: disable=consider-using-f-string
         self.host_label = Gtk.Label(
             "<span font_family='%s' weight='%s' foreground='%s' size='%s'>%s</span>" %
@@ -190,7 +201,7 @@ class ClassificationBanner:
         self.host_label.set_width_chars(20)
 
         # Create the Left-Justified Vertical Box to Populate for user
-        self.vbox_left = Gtk.VBox()
+        self.vbox_left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         # pylint: disable=consider-using-f-string
         self.user_label = Gtk.Label(
             "<span font_family='%s' weight='%s' foreground='%s' size='%s'>%s</span>" %
@@ -200,7 +211,7 @@ class ClassificationBanner:
         self.user_label.set_width_chars(20)
 
         # Create the Right-Justified Vertical Box to Populate for ESC message
-        self.vbox_esc_right = Gtk.VBox()
+        self.vbox_esc_right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         # pylint: disable=line-too-long,consider-using-f-string
         self.esc_label = Gtk.Label(label="<span font_family='liberation-sans' weight='normal' foreground='%s' size='xx-small'>  (ESC to hide temporarily)  </span>" %  # noqa: E501
                                    (fgcolor))
@@ -209,7 +220,7 @@ class ClassificationBanner:
         self.esc_label.set_width_chars(20)
 
         # Empty Label for formatting purposes
-        self.vbox_empty = Gtk.VBox()
+        self.vbox_empty = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.empty_label = Gtk.Label(
             label="<span font_family='liberation-sans' weight='normal'>                 </span>")
         self.empty_label.set_use_markup(True)
@@ -243,15 +254,16 @@ class ClassificationBanner:
 
         self.window.add(self.hbox)
         self.window.show_all()
-        self.width, self.height = self.window.get_size()
+        self.width, self.height = self.window.get_allocated_size()
         # load style from file
         provider = Gtk.CssProvider()
         provider.load_from_data(self.css.encode())
         self.apply_css(self.window, provider)
 
         try:
-            self.window.set_opacit(opacity)
+            self.window.set_opacity(opacity)
         except AttributeError:  # nosec
+            # Older versions of pygtk do not have this method, ignore.
             pass
 
     def apply_css(self, widget, provider):
@@ -265,7 +277,7 @@ class ClassificationBanner:
 
     def restore(self):
         """Restore Minimized Window"""
-        self.window.deiconify()
+        self.window.present()
         self.window.present()
 
         return True
@@ -276,18 +288,16 @@ class ClassificationBanner:
 
         return True
 
-    def keypress(self, event=None):
+    def keypress(self, widget, event):
         """Press ESC to hide window for 15 seconds"""
-        if event.keyval == 65307:
-            if not Gtk.events_pending():
-                self.window.iconify()
-                self.window.hide()
-                time.sleep(15)
-                self.window.show()
-                self.window.deiconify()
-                self.window.present()
+        if event.keyval == Gdk.KEY_Escape:
+            widget.hide()
+            GLib.timeout_add_seconds(15, self.show_window, widget)
 
-        return True
+    def show_window(self, widget):
+        """Callback to show the window."""
+        widget.show()
+        return False
 
 
 class DisplayBanner:
@@ -300,8 +310,9 @@ class DisplayBanner:
 
         # Newer versions of pygtk have this method
         try:
-            self.monitor.connet("monitors-changed", self.resize)
+            self.monitor.connect("monitors-changed", self.resize)
         except AttributeError:
+            # Older versions of pygtk do not have this method, ignore.
             pass
 
         # Launch Banner
@@ -315,21 +326,21 @@ class DisplayBanner:
         if options.hres == 0 or options.vres == 0:
             # Try Xrandr to determine primary monitor resolution
             try:
-                self.screen = os.popen(  # nosec
-                    "/usr/bin/xrandr | grep ' connected ' | awk '{ print $3 }'").readlines()[0]
+                self.screen = subprocess.check_output(  # nosec
+                    "/usr/bin/xrandr | grep ' connected ' | awk '{ print $3 }'", shell=True).decode('utf-8').strip()
                 self.x = self.screen.split('x')[0]
                 self.y = self.screen.split('x')[1].split('+')[0]
 
-            except IndexError:
+            except (IndexError, subprocess.CalledProcessError):
                 try:
-                    self.screen = os.popen(  # nosec
-                        "/usr/bin/xrandr | grep ' current ' | awk '{ print $8$9$10+0 }'").readlines()[0]
+                    self.screen = subprocess.check_output(  # nosec
+                        "/usr/bin/xrandr | grep ' current ' | awk '{ print $8$9$10+0 }'", shell=True).decode('utf-8').strip()
                     self.x = self.screen.split('x')[0]
                     self.y = self.screen.split('x')[1].split('+')[0]
 
-                except IndexError:
-                    self.screen = os.popen(  # nosec
-                        r"/usr/bin/xrandr | grep '^\*0' | awk '{ print $2$3$4 }'").readlines()[0]
+                except (IndexError, subprocess.CalledProcessError):
+                    self.screen = subprocess.check_output(  # nosec
+                        r"/usr/bin/xrandr | grep '^\*0' | awk '{ print $2$3$4 }'", shell=True).decode('utf-8').strip()
                     self.x = self.screen.split('x')[0]
                     self.y = self.screen.split('x')[1].split('+')[0]
 
@@ -358,31 +369,31 @@ class DisplayBanner:
         """Set banner configuration"""
         if options.show_top:
             top = ClassificationBanner(
-                options.message,
-                options.fgcolor,
-                options.bgcolor,
-                options.font,
-                options.size,
-                options.weight,
-                self.x,
-                self.y,
-                options.esc,
-                options.opacity,
-                options.sys_info)
+                message=options.message,
+                fgcolor=options.fgcolor,
+                bgcolor=options.bgcolor,
+                font=options.font,
+                size=options.size,
+                weight=options.weight,
+                x=self.x,
+                y=self.y,
+                esc=options.esc,
+                opacity=options.opacity,
+                sys_info=options.sys_info)
             top.window.move(self.x_location, self.y_location)
 
         if options.show_bottom:
             bottom = ClassificationBanner(
-                options.message,
-                options.fgcolor,
-                options.bgcolor,
-                options.font,
-                options.size,
-                options.weight,
-                self.x,
-                self.y,
-                options.esc,
-                options.opacity)
+                message=options.message,
+                fgcolor=options.fgcolor,
+                bgcolor=options.bgcolor,
+                font=options.font,
+                size=options.size,
+                weight=options.weight,
+                x=self.x,
+                y=self.y,
+                esc=options.esc,
+                opacity=options.opacity)
             bottom.window.move(self.x_location, int(bottom.vres))
 
     def resize(self):
