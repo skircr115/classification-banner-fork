@@ -1,0 +1,3 @@
+contrib/banner.conf etc/classification-banner/
+contrib/classification-banner.desktop etc/xdg/autostart/
+share/classification-banner-screenshot.png usr/share/classification-banner/

@@ -11,7 +11,7 @@ example PII or SECRET Material being processed in a graphical
 session. The script has been tested on a variety of graphical
 environments such as GNOME2, GNOME3, KDE, twm, icewm, and Cinnamon.
 
-Python script verified working on Red Hat Enterprise Linux and Fedora.
+Python script verified working on Red Hat Enterprise Linux, Fedora, Debian, Ubuntu, and Kali Linux.
 
 Selecting the classification window and pressing the ESC key
 will temporarily hide the window for 15 seconds, it will return
@@ -31,6 +31,15 @@ dnf -y install classification-banner
 via `yum`:
 ```sh
 yum -y install classification-banner
+```
+
+## Debian / Ubuntu / Kali
+To build and install the `.deb` package on Debian-based distributions:
+```sh
+sudo apt-get update
+sudo apt-get install devscripts debhelper dh-python python3-all python3-setuptools
+dpkg-buildpackage -us -uc
+sudo dpkg -i ../classification-banner_*.deb
 ```
 
 ## Source

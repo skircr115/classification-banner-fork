@@ -1,0 +1,15 @@
+Source: classification-banner
+Section: utils
+Priority: optional
+Maintainer: Security Central Developers
+Build-Depends: debhelper-compat (= 13), dh-python, python3-all, python3-setuptools
+Standards-Version: 4.6.0
+Homepage: https://github.com/SecurityCentral/classification-banner
+
+Package: classification-banner
+Architecture: all
+Depends: ${misc:Depends}, ${python3:Depends}, python3-gi, gir1.2-gtk-3.0, x11-xserver-utils
+Description: Displays Classification Banner for a Graphical Session
+ Classification Banner is a python script that will display the
+ classification level banner of a session with a variety of
+ configuration options on the primary screen.

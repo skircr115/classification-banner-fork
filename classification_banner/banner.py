@@ -7,6 +7,7 @@ import os
 import argparse
 import subprocess
 import configparser
+import getpass
 from socket import gethostname
 
 # Global Configuration File
@@ -44,7 +45,7 @@ def get_user():
     try:
         user = os.getlogin()
     except OSError:
-        user = ''
+        user = getpass.getuser()
 
     return user
 
@@ -327,20 +328,20 @@ class DisplayBanner:
             # Try Xrandr to determine primary monitor resolution
             try:
                 self.screen = subprocess.check_output(  # nosec
-                    "/usr/bin/xrandr | grep ' connected ' | awk '{ print $3 }'", shell=True).decode('utf-8').strip()
+                    "xrandr | grep ' connected ' | awk '{ print $3 }'", shell=True).decode('utf-8').strip()
                 self.x = self.screen.split('x')[0]
                 self.y = self.screen.split('x')[1].split('+')[0]
 
             except (IndexError, subprocess.CalledProcessError):
                 try:
                     self.screen = subprocess.check_output(  # nosec
-                        "/usr/bin/xrandr | grep ' current ' | awk '{ print $8$9$10+0 }'", shell=True).decode('utf-8').strip()
+                        "xrandr | grep ' current ' | awk '{ print $8$9$10+0 }'", shell=True).decode('utf-8').strip()
                     self.x = self.screen.split('x')[0]
                     self.y = self.screen.split('x')[1].split('+')[0]
 
                 except (IndexError, subprocess.CalledProcessError):
                     self.screen = subprocess.check_output(  # nosec
-                        r"/usr/bin/xrandr | grep '^\*0' | awk '{ print $2$3$4 }'", shell=True).decode('utf-8').strip()
+                        r"xrandr | grep '^\*0' | awk '{ print $2$3$4 }'", shell=True).decode('utf-8').strip()
                     self.x = self.screen.split('x')[0]
                     self.y = self.screen.split('x')[1].split('+')[0]
 
